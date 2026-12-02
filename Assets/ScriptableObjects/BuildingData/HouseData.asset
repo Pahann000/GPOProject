@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a15c7ceb976134f4da24732efcb52a15, type: 3}
   m_Name: HouseData
   m_EditorClassIdentifier: 
-  DisplayName: "\u0414\u043E\u043C"
+  DisplayName: "\u0414\u043e\u043c"
   Icon: {fileID: 21300000, guid: 3d19b4748f1281d498d54f5b2604d200, type: 3}
   ConstructionCost:
   - Type: 2
@@ -22,5 +22,7 @@ MonoBehaviour:
   MaxHealth: 100
   Width: 1
   Height: 1
-  InputResources: []
-  OutputResources: []
+  Production:
+    Inputs: []
+    Outputs: []
+    CycleSeconds: 5

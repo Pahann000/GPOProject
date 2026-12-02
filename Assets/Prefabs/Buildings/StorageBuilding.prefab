@@ -184,7 +184,6 @@ MonoBehaviour:
   _data: {fileID: 11400000, guid: 6d0505ed5d2259c4191882ab5fab53b0, type: 2}
   selectionEffect: {fileID: 0}
   constructionEffect: {fileID: 0}
-  productionCycleSeconds: 5
   Owner: {fileID: 0}
-  StoredResource: 0
+  StoredResource: 2
   StorageIncrease: 250

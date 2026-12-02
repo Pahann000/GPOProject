@@ -139,6 +139,9 @@ public class GameKernel : NetworkBehaviour
         // Древо исследований: прогресс, открытия и бонусы считает только сервер.
         RegisterSystem(new ResearchSystem());
 
+        // Случайные события колонии (пожар и т.п.): состояние игры меняет только сервер.
+        RegisterSystem(new IncidentSystem());
+
         // Сохранение серверное: файл пишет только сервер, клиенты получают мир по сиду.
         RegisterSystem(new DataCollectorSystem());
         RegisterSystem(new SavingSystem());

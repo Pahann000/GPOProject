@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a15c7ceb976134f4da24732efcb52a15, type: 3}
   m_Name: LivingModuleData
   m_EditorClassIdentifier: 
-  DisplayName: "\u0416\u0438\u043B\u043E\u0439 \u043C\u043E\u0434\u0443\u043B\u044C"
+  DisplayName: "\u0416\u0438\u043b\u043e\u0439 \u043c\u043e\u0434\u0443\u043b\u044c"
   Icon: {fileID: 21300000, guid: 6e7f834e4bfad51488899503fdad6e31, type: 3}
   ConstructionCost:
   - Type: 2
@@ -24,5 +24,7 @@ MonoBehaviour:
   MaxHealth: 120
   Width: 1
   Height: 1
-  InputResources: []
-  OutputResources: []
+  Production:
+    Inputs: []
+    Outputs: []
+    CycleSeconds: 5

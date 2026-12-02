@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7a9db18e8fd4469ae78160c35b3b2c5, type: 3}
+  m_Name: Fire
+  m_EditorClassIdentifier: 
+  IncidentID: fire
+  DisplayName: "\u041f\u043e\u0436\u0430\u0440"
+  Description: "\u0412 \u0437\u0434\u0430\u043d\u0438\u0438 \u043d\u0430\u0447\u0430\u043b\u0441\u044f \u043f\u043e\u0436\u0430\u0440."
+  Weight: 10
+  MinBurnSeconds: 8
+  MaxBurnSeconds: 20

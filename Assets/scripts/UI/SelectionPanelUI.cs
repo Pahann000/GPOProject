@@ -17,6 +17,10 @@ public class SelectionPanelUI : MonoBehaviour
     [SerializeField] private Button repairButton;
     [SerializeField] private Button demolishButton;
 
+    [Header("Пожар")]
+    [Tooltip("Кнопка «Тушить»: показывается только у горящего здания.")]
+    [SerializeField] private Button extinguishButton;
+
     [Header("Production Info")]
     [SerializeField] private GameObject productionInfoPanel;
     [SerializeField] private TextMeshProUGUI inputResourcesText;
@@ -39,6 +43,12 @@ public class SelectionPanelUI : MonoBehaviour
         if (repairButton != null) repairButton.onClick.AddListener(RepairBuilding);
 
         if (demolishButton != null) demolishButton.onClick.AddListener(DemolishBuilding);
+
+        if (extinguishButton != null)
+        {
+            extinguishButton.onClick.AddListener(ExtinguishBuilding);
+            extinguishButton.gameObject.SetActive(false);
+        }
 
         if (GameKernel.Instance != null)
         {
@@ -139,35 +149,44 @@ public class SelectionPanelUI : MonoBehaviour
             }
         }
 
-        // Информация о производстве (для производственных зданий)
-        ProductionBuilding productionBuilding = selectedBuilding as ProductionBuilding;
-        if (productionBuilding != null && productionInfoPanel != null)
+        // Информация о работе здания: рецепт, статус («работает / не хватает входа / горит»)
+        if (productionInfoPanel != null)
         {
             productionInfoPanel.SetActive(true);
-            UpdateProductionInfo(productionBuilding);
-        }
-        else if (productionInfoPanel != null)
-        {
-            productionInfoPanel.SetActive(false);
+            UpdateProductionInfo(selectedBuilding);
         }
 
-        // Обновляем доступность кнопок
+        // Обновляем доступность кнопок (в том числе кнопку «Тушить» у горящего здания)
         UpdateButtonsAvailability();
     }
 
-    private void UpdateProductionInfo(ProductionBuilding production)
+    /// <summary>
+    /// Строки «Вход/Выход» и прогресс цикла. Раньше здесь был только рецепт
+    /// из префаба (он был пустым) и закомментированный прогресс.
+    /// </summary>
+    private void UpdateProductionInfo(Building building)
     {
         if (inputResourcesText != null)
-            inputResourcesText.text = FormatResources(production.InputResources, "Вход:");
+        {
+            string status = building.IdleReason;
+            string work = building.WorkLabel;
+
+            inputResourcesText.text = string.IsNullOrEmpty(status)
+                ? $"Работает: {work}"
+                : $"{work}\nСтатус: {status}";
+        }
 
         if (outputResourcesText != null)
-            outputResourcesText.text = FormatResources(production.OutputResources, "Выход:");
+        {
+            ProductionBuilding production = building as ProductionBuilding;
+            outputResourcesText.text = production != null && production.Recipe != null
+                ? FormatResources(production.Recipe.Outputs, "Выход:")
+                : FormatResources(building.Data != null ? building.Data.OutputResources : null, "Выход:");
+        }
 
-        // Прогресс производства (примерная реализация)
         if (productionProgress != null)
         {
-            // Здесь нужно добавить логику расчета прогресса
-            // productionProgress.value = CalculateProductionProgress(production);
+            productionProgress.value = building.ProductionProgress01;
         }
     }
 
@@ -202,6 +221,10 @@ public class SelectionPanelUI : MonoBehaviour
         // Кнопка сноса всегда доступна для выбранного здания
         if (demolishButton != null)
             demolishButton.interactable = true;
+
+        // Кнопка «Тушить» нужна только горящему зданию.
+        if (extinguishButton != null)
+            extinguishButton.gameObject.SetActive(selectedBuilding.IsOnFire);
     }
 
     private string GetStateText(BuildingState state)
@@ -213,6 +236,7 @@ public class SelectionPanelUI : MonoBehaviour
             case BuildingState.Operational: return "Работает";
             case BuildingState.Damaged: return "Повреждено";
             case BuildingState.Destroyed: return "Уничтожено";
+            case BuildingState.OnFire: return "Горит!";
             default: return "Неизвестно";
         }
     }
@@ -253,6 +277,18 @@ public class SelectionPanelUI : MonoBehaviour
         selectedBuilding.CmdDemolish();
 
         Debug.Log($"[SelectionPanelUI] Запрошен снос здания {selectedBuilding.Data?.DisplayName}.");
+    }
+
+    /// <summary>
+    /// Тушение пожара: цена в энергии списывается на сервере (Building.CmdExtinguish).
+    /// </summary>
+    private void ExtinguishBuilding()
+    {
+        if (selectedBuilding == null || !selectedBuilding.IsOnFire) return;
+
+        selectedBuilding.CmdExtinguish();
+
+        Debug.Log($"[SelectionPanelUI] Запрошено тушение здания {selectedBuilding.Data?.DisplayName}.");
     }
 
     /// <summary>

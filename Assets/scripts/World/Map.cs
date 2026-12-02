@@ -37,7 +37,15 @@ public class Map : MonoBehaviour
     /// </summary>
     public EventBus EventBus { get; set; }
 
-    /// <summary>Позиции уже загруженных чанков (например, чтобы дорисовать миникарту).</summary>
+    /// <summary>
+    /// Слой загрузки чанков: он знает, какой чанк уже с готовыми коллайдерами.
+    /// Нужен спавну объектов (юнитов, зданий), чтобы не ставить их в пустоту.
+    /// </summary>
+    public ChunkManager ChunkManager { get; set; }
+
+    /// <summary>
+    /// Позиции уже загруженных чанков (например, чтобы дорисовать миникарту).
+    /// </summary>
     public IEnumerable<Vector2Int> LoadedChunks => _chunks.Keys;
 
     public void Initialize(WorldConfig config, float seed)

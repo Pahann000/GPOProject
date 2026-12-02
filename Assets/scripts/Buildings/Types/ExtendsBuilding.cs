@@ -3,43 +3,63 @@ using UnityEngine;
 /// <summary>
 /// Здание-бонус: расширяет лимит хранения выбранного ресурса у владельца.
 /// </summary>
-/// <remarks>Перенос из ветки features/7_logic_of_fractions (ExtendsBuilding).
-/// Из их типов бонусов перенесён только склад: системы населения и исследований
-/// в нашей ветке отсутствуют.</remarks>
+/// <remarks>
+/// Как и StorageBuilding, бонус применяется и на сервере (в <see cref="ResourceSystem"/>),
+/// и на клиенте (в <c>Player.Resources</c>), иначе HUD показывал бы старый лимит.
+/// </remarks>
 public class ExtendsBuilding : Building
 {
     private ExtendsBuildingData ExtendsData => _data as ExtendsBuildingData;
 
-    private bool _bonusApplied;
+    /// <summary>Bонус применён на этом пире.</summary>
+    public bool IsApplied { get; private set; }
+
+    public override string WorkLabel
+    {
+        get
+        {
+            ExtendsBuildingData data = ExtendsData;
+            return data != null ? $"+{data.BonusValue} к складу {data.StoredResource}" : "Склад: не настроено";
+        }
+    }
+
+    public override bool IsWorking => IsApplied && CanOperate;
+
+    public override string IdleReason => IsApplied ? string.Empty : "Ждёт регистрации владельца";
 
     public override void Update()
     {
         base.Update();
 
-        if (!isServer) return;
+        if (IsApplied || !CanApply()) return;
 
-        // Владелец назначается после спавна — применяем бонус, когда он уже есть.
-        if (!_bonusApplied) ApplyBonus();
-    }
+        if (isServer)
+        {
+            ResolveEconomy().IncreaseStorage(Owner, new ResourcePair(ExtendsData.StoredResource, ExtendsData.BonusValue));
+        }
+        else
+        {
+            Player local = LocalOwner();
+            if (local == null) return;
 
-    private void ApplyBonus()
-    {
-        if (_bonusApplied || !CanApply()) return;
+            local.Resources.SetStorageLimit(ExtendsData.StoredResource,
+                local.Resources.GetStorageLimit(ExtendsData.StoredResource) + ExtendsData.BonusValue);
+        }
 
-        Economy.IncreaseStorage(Owner, new ResourcePair(ExtendsData.StoredResource, ExtendsData.BonusValue));
-        _bonusApplied = true;
-
+        IsApplied = true;
         Debug.Log($"[ExtendsBuilding] {name}: лимит {ExtendsData.StoredResource} увеличен на {ExtendsData.BonusValue}.");
     }
 
     protected override void DestroyBuilding()
     {
-        if (_bonusApplied && CanApply())
+        if (!isServer) return;
+
+        if (IsApplied && CanApply())
         {
-            Economy.DecreaseStorage(Owner, new ResourcePair(ExtendsData.StoredResource, ExtendsData.BonusValue));
-            _bonusApplied = false;
+            ResolveEconomy().DecreaseStorage(Owner, new ResourcePair(ExtendsData.StoredResource, ExtendsData.BonusValue));
         }
 
+        IsApplied = false;
         base.DestroyBuilding();
     }
 
@@ -48,7 +68,15 @@ public class ExtendsBuilding : Building
     {
         return ExtendsData != null
             && ExtendsData.BonusValue > 0
-            && Economy != null
-            && Owner != null;
+            && Owner != null
+            && (isServer ? ResolveEconomy() != null : LocalOwner() != null);
+    }
+
+    private static Player LocalOwner()
+    {
+        GameKernel kernel = GameKernel.Instance;
+        if (kernel == null || !kernel.TryGetSystem(out UISystem ui)) return null;
+
+        return ui.LocalPlayer;
     }
 }

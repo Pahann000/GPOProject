@@ -20,11 +20,11 @@ MonoBehaviour:
   icon: {fileID: 21300000, guid: 536176cffb09fe5489372c4487d2de80, type: 3}
   cost:
   - Type: 0
-    Amount: 200
+    Amount: 300
   - Type: 2
-    Amount: 150
+    Amount: 250
   - Type: 4
-    Amount: 100
+    Amount: 150
   durationSeconds: 60
   requiredPrerequisites:
   - {fileID: 11400000, guid: c1b5fb21da210d145adbc3e7eb1c4487, type: 2}

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a15c7ceb976134f4da24732efcb52a15, type: 3}
   m_Name: ResearchLabData
   m_EditorClassIdentifier: 
-  DisplayName: "\u041D\u0430\u0443\u0447\u043D\u0430\u044F \u043B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u0438\u044F"
+  DisplayName: "\u041d\u0430\u0443\u0447\u043d\u0430\u044f \u043b\u0430\u0431\u043e\u0440\u0430\u0442\u043e\u0440\u0438\u044f"
   Icon: {fileID: 21300000, guid: 8712baaebd96bdd46ae63f35c9cf4bd0, type: 3}
   ConstructionCost:
   - Type: 2
@@ -24,5 +24,9 @@ MonoBehaviour:
   MaxHealth: 150
   Width: 1
   Height: 1
-  InputResources: []
-  OutputResources: []
+  Production:
+    Inputs:
+    - Type: 4
+      Amount: 1
+    Outputs: []
+    CycleSeconds: 5

@@ -15,6 +15,15 @@ public class ResourceSystem : IGameSystem, IResourceProvider
     private Dictionary<Player, ResourceBundle> _playersResources = new Dictionary<Player, ResourceBundle>();
 
     /// <summary>
+    /// Лимит населения игрока: база плюс бонусы жилых модулей. Жители — это
+    /// юниты, которых игрок может держать; без жилых модулей колония не растёт.
+    /// </summary>
+    private readonly Dictionary<Player, int> _populationLimits = new Dictionary<Player, int>();
+
+    /// <summary>Население по умолчанию: столько жителей есть без единого модуля.</summary>
+    public const int BasePopulationLimit = 3;
+
+    /// <summary>
     /// Все типы ресурсов: нужны бонусам, которые касаются складов целиком
     /// (главное здание увеличивает лимит сразу по всем ресурсам).
     /// </summary>
@@ -65,19 +74,48 @@ public class ResourceSystem : IGameSystem, IResourceProvider
             _playersResources.Add(player, new ResourceBundle());
         }
 
+        if (!_populationLimits.ContainsKey(player))
+        {
+            _populationLimits[player] = BasePopulationLimit;
+        }
+
         GetNotifier()?.Subscribe(player);
     }
 
-    /// <summary>
-    /// Убирает игрока из экономики. Player — это NetworkBehaviour, и после его
-    /// уничтожения запись в словаре оставалась мусором навсегда.
-    /// </summary>
+    /// <summary>Убирает игрока из экономики.</summary>
     public void UnregisterPlayer(Player player)
     {
         if (player == null) return;
 
         _playersResources.Remove(player);
+        _populationLimits.Remove(player);
         GetNotifier()?.Unsubscribe(player);
+    }
+
+    // ---------------------------------------------------------------- население
+
+    /// <summary>Предел населения игрока.</summary>
+    public int GetPopulationLimit(Player player)
+    {
+        if (player == null) return 0;
+
+        return _populationLimits.TryGetValue(player, out int limit) ? limit : BasePopulationLimit;
+    }
+
+    /// <summary>Увеличивает предел населения (жилой модуль).</summary>
+    public void IncreasePopulationLimit(Player player, int amount)
+    {
+        if (player == null || amount <= 0) return;
+
+        _populationLimits[player] = GetPopulationLimit(player) + amount;
+    }
+
+    /// <summary>Уменьшает предел населения (модуль уничтожен).</summary>
+    public void DecreasePopulationLimit(Player player, int amount)
+    {
+        if (player == null || amount <= 0) return;
+
+        _populationLimits[player] = Mathf.Max(0, GetPopulationLimit(player) - amount);
     }
 
     /// <summary>

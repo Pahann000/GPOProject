@@ -18,11 +18,38 @@ public class ChunkManager : MonoBehaviour
 
     private bool _warnedNoObservers;
 
+    /// <summary>
+    /// Чанки, у которых уже пересобраны коллайдеры. Спавн юнитов и зданий ждёт
+    /// эту готовность: до перестройки чанка под объектом нет физической опоры,
+    /// и он падает сквозь мир.
+    /// </summary>
+    private readonly HashSet<Vector2Int> _readyChunks = new HashSet<Vector2Int>();
+
     public void Initialize(Map map)
     {
         _map = map;
         Debug.Log("[ChunkManager] Инициализирована.");
     }
+
+    /// <summary>Чанк сгенерирован и его коллайдеры построены.</summary>
+    public bool IsChunkReady(Vector2Int chunk) => _readyChunks.Contains(chunk);
+
+    /// <summary>Чанк, в котором лежит точка мира.</summary>
+    public Vector2Int GetChunkAt(Vector3 worldPosition)
+    {
+        if (_map == null) return Vector2Int.zero;
+
+        return _map.GetChunkPosition(Mathf.FloorToInt(worldPosition.x), Mathf.FloorToInt(worldPosition.y));
+    }
+
+    /// <summary>
+    /// Отмечает чанк готовым. Вызывается из <see cref="MapChunk"/> после
+    /// <c>RebuildColliders()</c>. Уничтоженный чанк снова считается «не готовым»,
+    /// поэтому при повторной загрузке спавн снова подождёт.
+    /// </summary>
+    public void MarkChunkReady(Vector2Int chunk) => _readyChunks.Add(chunk);
+
+    public void MarkChunkUnready(Vector2Int chunk) => _readyChunks.Remove(chunk);
 
     private void FixedUpdate()
     {

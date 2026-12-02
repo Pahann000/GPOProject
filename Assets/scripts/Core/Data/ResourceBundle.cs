@@ -28,7 +28,7 @@ public class ResourceBundle
     /// Лимит по умолчанию для типа ресурса, для которого запись ещё не создана.
     /// TODO: заменить на значение из конфига баланса, когда он будет подключён.
     /// </summary>
-    public const int DefaultStorageLimit = 1000;
+    public const int DefaultStorageLimit = 600;
 
     public Dictionary<ResourceType, int> Resources;
     public List<ResourcePair> StorageLimits;

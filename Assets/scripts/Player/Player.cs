@@ -45,6 +45,9 @@ public class Player : NetworkBehaviour, IChunkObserver
     /// <summary>Снимок ресурсов отправлен клиенту (только сервер).</summary>
     private bool _resourcesSynced;
 
+    /// <summary>Стартовая группа юнитов уже запрошена (один раз за игру игрока).</summary>
+    private bool startingUnitsRequested;
+
     /// <summary>
     /// Локальное хранилище ресурсов для работы UI.
     /// </summary>
@@ -98,17 +101,49 @@ public class Player : NetworkBehaviour, IChunkObserver
         if (_worldSystem == null && !kernel.TryGetSystem(out _worldSystem)) return;
         if (_worldSystem.WorldChunks == null) return;
 
-        _worldSystem.WorldChunks.RegisterObserver(this);
+        // Юниты появляются только когда мир и точка фракции готовы. Раньше здесь
+        // ставился флаг регистрации и юнит больше не появлялся: у марсиан точка
+        // спавна попадала в стену, и фракция оставалась без юнитов.
+        if (isLocalPlayer && !_factionSpawnReady) return;
 
-        // Юнит появляется только на выбранной точке фракции, иначе он оказался бы
-        // в породе (или в воздухе) в начале координат префаба.
-        if (isLocalPlayer && _factionSpawnReady)
+        _worldSystem.WorldChunks.RegisterObserver(this);
+        _isRegistered = true;
+
+        if (isLocalPlayer)
         {
-            _worldSystem.CmdSpawnUnit(this);
+            RequestStartingUnits();
         }
 
-        _isRegistered = true;
         Debug.Log($"[Player] Успешно зарегистрирован в системе чанков (фракция {_faction}).");
+    }
+
+    /// <summary>
+    /// Просит сервер создать стартовую группу юнитов. Число юнитов считает сервер
+    /// (<see cref="WorldSystem.SpawnStartingUnits"/>), клиент лишь инициирует запрос.
+    /// </summary>
+    private void RequestStartingUnits()
+    {
+        if (startingUnitsRequested) return;
+
+        startingUnitsRequested = true;
+
+        if (isServer)
+        {
+            // В Host-режиме вызов отправляется серверу напрямую.
+            _worldSystem.SpawnStartingUnits(this);
+            return;
+        }
+
+        CmdRequestStartingUnits();
+    }
+
+    [Command]
+    private void CmdRequestStartingUnits()
+    {
+        var kernel = GameKernel.Instance;
+        if (kernel == null || !kernel.TryGetSystem(out WorldSystem worldSystem)) return;
+
+        worldSystem.SpawnStartingUnits(this);
     }
 
     public override void OnStartServer()

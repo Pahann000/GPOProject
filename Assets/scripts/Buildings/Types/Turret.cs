@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -6,9 +5,9 @@ using UnityEngine;
 /// Работает только на сервере — как и вся боевая логика.
 /// </summary>
 /// <remarks>
-/// Раньше <c>FindTarget()</c> и <c>Attack()</c> были пустыми, а <c>_currentTarget</c>
-/// не присваивался нигде, поэтому атака была недостижимым кодом (и компилятор
-/// предупреждал об этом: CS0649).
+/// Турель не производит ресурсы, поэтому её «работа» — это оборона.
+/// <see cref="IsWorking"/> показывает игроку, стреляет ли башня или почему молчит:
+/// нет целей, здание горит/повреждено до руин.
 /// </remarks>
 public class Turret : Building
 {
@@ -45,10 +44,31 @@ public class Turret : Building
         }
     }
 
-    private readonly List<Collider2D> _overlapResults = new List<Collider2D>();
+    private readonly System.Collections.Generic.List<Collider2D> _overlapResults = new System.Collections.Generic.List<Collider2D>();
     private ContactFilter2D _targetFilter;
     private float _lastAttackTime;
     private Unit _currentTarget;
+
+    /// <summary>Радиус действия (для UI).</summary>
+    public float DefenseRange => defenseRange;
+
+    /// <summary>Есть цель в радиусе.</summary>
+    public bool HasTarget => _currentTarget != null && _currentTarget.CurrentHealth > 0;
+
+    public override string WorkLabel => $"Оборона: радиус {defenseRange}, урон {damage}";
+
+    public override bool IsWorking => CanOperate && HasTarget;
+
+    public override string IdleReason
+    {
+        get
+        {
+            if (IsOnFire) return "Пожар";
+            if (!CanOperate) return "Повреждено, нужен ремонт";
+
+            return HasTarget ? string.Empty : "Целей нет";
+        }
+    }
 
     protected override void Start()
     {
@@ -68,10 +88,10 @@ public class Turret : Building
     {
         if (!isServer) return;
 
-        // Производство базового класса (у турели его нет, но поведение базового типа не теряем).
+        // Производство базового класса, если оно есть у данных здания.
         base.Update();
 
-        if (State != BuildingState.Operational) return;
+        if (!CanOperate) return;
 
         if (!HasValidTarget())
         {

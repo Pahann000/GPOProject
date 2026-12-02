@@ -4,10 +4,8 @@ using UnityEngine;
 /// Научная лаборатория: ускоряет исследования своего владельца.
 /// </summary>
 /// <remarks>
-/// Раньше лаборатория сама хранила текущий проект и прогресс, но у здания
-/// (сетевого объекта) нет «игрока», а состояние исследований должно быть
-/// серверным и общим для всех лабораторий игрока. Теперь лаборатория только
-/// регистрируется в <see cref="ResearchSystem"/> как ускоритель.
+/// Лаборатория только регистрируется в <see cref="ResearchSystem"/> как ускоритель;
+/// прогресс исследования хранится в системе, а не в здании.
 /// </remarks>
 public class ResearchLab : Building
 {
@@ -18,6 +16,21 @@ public class ResearchLab : Building
     /// <summary>Прибавка к скорости исследований, которую даёт эта лаборатория.</summary>
     public float ResearchSpeedPercent => Mathf.Max(0f, researchSpeedPercent);
 
+    public override string WorkLabel => $"+{ResearchSpeedPercent:F0}% к скорости исследований";
+
+    public override bool IsWorking => CanOperate && _registered;
+
+    public override string IdleReason
+    {
+        get
+        {
+            if (IsOnFire) return "Пожар";
+            if (!CanOperate) return "Повреждено — ускорение не действует";
+
+            return _registered ? string.Empty : "Ждёт регистрации владельца";
+        }
+    }
+
     private ResearchSystem _research;
     private bool _registered;
 
@@ -26,6 +39,7 @@ public class ResearchLab : Building
         base.Update();
 
         if (!isServer) return;
+        if (!CanOperate) return;
         if (_registered) return;
 
         // Владелец назначается после спавна, поэтому регистрируемся при первой возможности.

@@ -18,12 +18,12 @@ MonoBehaviour:
     \u0442\u0435\u043F\u043B\u0438\u0446\u0443."
   icon: {fileID: 21300000, guid: e50ddf3192c85384f9bac6824c081032, type: 3}
   cost:
-  - Type: 1
+  - Type: 2
     Amount: 60
   - Type: 3
     Amount: 30
   - Type: 0
-    Amount: 40
+    Amount: 50
   durationSeconds: 35
   requiredPrerequisites:
   - {fileID: 11400000, guid: d2fcd3799bf593e48be54614d8d32ead, type: 2}

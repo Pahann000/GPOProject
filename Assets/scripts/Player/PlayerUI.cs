@@ -79,6 +79,10 @@ public class PlayerUI : NetworkBehaviour
 
         if (selectedBlock != null && selectedBlock.tileData.Type != BlockType.Air)
         {
+            // Блок под соседним юнитом копать нельзя: за пару ударов он рушит пол,
+            // и юнит падает (именно из-за этого раньше юниты «проваливались»).
+            if (IsUnitFloor(map, x, y)) return;
+
             target = selectedBlock;
         }
         else
@@ -97,5 +101,31 @@ public class PlayerUI : NetworkBehaviour
         if (target == null) return;
 
         kernel.EventBus.Raise(new UnitCommandEvent(target, worldPoint, _player));
+    }
+
+    /// <summary>
+    /// Блок является опорой живого юнита (стоит прямо над ним). Такой блок
+    /// добывать нельзя: юнит провалится в прокоп, а если под ним пещера — упадёт.
+    /// </summary>
+    private static bool IsUnitFloor(Map map, int x, int y)
+    {
+        Unit[] units = Object.FindObjectsByType<Unit>(FindObjectsSortMode.None);
+
+        for (int i = 0; i < units.Length; i++)
+        {
+            Unit unit = units[i];
+            if (unit == null || unit.CurrentHealth <= 0) continue;
+
+            Vector3 position = unit.transform.position;
+
+            // Юнит стоит в клетке (floor(x), floor(y)); над блоком (x,y) он
+            // находится, если колонка совпадает и ступни на высоте y + 1.
+            bool sameColumn = Mathf.FloorToInt(position.x) == x;
+            float feetY = position.y - 0.5f;
+
+            if (sameColumn && Mathf.Abs(feetY - (y + 1)) < 1.5f) return true;
+        }
+
+        return false;
     }
 }

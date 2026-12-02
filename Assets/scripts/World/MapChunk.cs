@@ -49,6 +49,12 @@ public class MapChunk : MonoBehaviour
             Destroy(_mesh);
             _mesh = null;
         }
+
+        // Чанка больше нет — коллайдеров тоже: спавн снова подождёт загрузки.
+        if (_map != null && _map.ChunkManager != null)
+        {
+            _map.ChunkManager.MarkChunkUnready(_map.GetChunkPosition(_origin.x, _origin.y));
+        }
     }
 
     /// <summary>
@@ -108,6 +114,16 @@ public class MapChunk : MonoBehaviour
         RebuildColliders();
 
         _isRebuilding = false;
+
+        // Сообщаем менеджеру, что опора под объектами в этом чанке теперь есть.
+        // Уничтоженные старые коллайдеры доживают до конца кадра, но новые уже
+        // поставлены — ждать лишний кадр спавну нет смысла.
+        if (_map != null && _map.ChunkManager != null)
+        {
+            Vector2Int chunk = _map.GetChunkPosition(_origin.x, _origin.y);
+            _map.ChunkManager.MarkChunkReady(chunk);
+        }
+
         yield return null;
     }
 

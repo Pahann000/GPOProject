@@ -184,6 +184,5 @@ MonoBehaviour:
   _data: {fileID: 11400000, guid: 2ad7f08440cb641498cf3f9e44d2329a, type: 2}
   selectionEffect: {fileID: 0}
   constructionEffect: {fileID: 0}
-  productionCycleSeconds: 5
   Owner: {fileID: 0}
   PopulationIncrease: 5

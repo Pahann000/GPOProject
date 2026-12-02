@@ -182,16 +182,63 @@ public class FactionSystem : NetworkBehaviour, IGameSystem
     }
 
     /// <summary>
-    /// Точка появления юнитов: рядом с центром базы, внутри расчищенной зоны.
+    /// Точка появления юнитов: клетка на полу базы, свободная от зданий.
+    /// Раньше точка всегда считалась «центр + (ClearHalfWidth - 1)»: у марсиан
+    /// это край вырубленной пещеры, то есть стена, и юнит не спавнился вовсе.
+    /// Позиция игрока тоже проходит через эту проверку — он не должен стоять
+    /// в стене (так и появлялись лишние/пропавшие юниты).
     /// </summary>
     public bool TryGetUnitSpawnPoint(FactionType faction, out Vector2 spawnPoint)
     {
-        if (!TryGetSpawnPoint(faction, out spawnPoint)) return false;
+        return TryGetFreeFloorCell(faction, out spawnPoint);
+    }
+
+    /// <summary>
+    /// Ищет ближайшую к центру базы свободную клетку на полу: воздух, опора под
+    /// клеткой, клетка не занята зданием и не занята другим юнитом.
+    /// </summary>
+    public bool TryGetFreeFloorCell(FactionType faction, out Vector2 spawnPoint)
+    {
+        spawnPoint = Vector2.zero;
+
+        if (!_bases.TryGetValue(faction, out Vector2Int info)) return false;
+        if (_worldSystem == null || _worldSystem.WorldMap == null) return false;
 
         FactionDefinition definition = Atlas != null ? Atlas.Get(faction) : null;
-        int offset = definition != null ? Mathf.Max(1, definition.ClearHalfWidth - 1) : 2;
+        int radius = definition != null ? Mathf.Max(2, definition.ClearHalfWidth) : 4;
 
-        spawnPoint += new Vector2(offset, 0f);
+        Map map = _worldSystem.WorldMap;
+
+        Vector2? found = UnitSpawnRules.FindFloorSpawn(info.x, info.y, radius,
+            (x, y) => IsFloorCellFree(map, x, y),
+            out _);
+
+        if (!found.HasValue) return false;
+
+        spawnPoint = found.Value;
+        return true;
+    }
+
+    private static bool IsFloorCellFree(Map map, int x, int y)
+    {
+        // Клетка должна быть воздухом, а под ней — твёрдый блок (пол).
+        if (map.GetBlockType(x, y) != BlockType.Air) return false;
+        if (map.GetBlockType(x, y - 1) == BlockType.Air) return false;
+
+        // Здание на клетке — тоже препятствие.
+        var kernel = GameKernel.Instance;
+        if (kernel != null && kernel.TryGetSystem(out WorldSystem world) && world.IsCellOccupied(x, y)) return false;
+
+        // Занято другим юнитом?
+        Vector3 center = new Vector3(x + 0.5f, y + 0.5f, 0f);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(0.8f, 0.8f), 0f);
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i] == null) continue;
+            if (hits[i].GetComponentInParent<Unit>() != null) return false;
+        }
+
         return true;
     }
 
@@ -219,7 +266,7 @@ public class FactionSystem : NetworkBehaviour, IGameSystem
             // База нужна раньше игрока: именно она даёт точку появления.
             if (!ResolveBase(player.Faction)) continue;
 
-            if (!TryGetSpawnPoint(player.Faction, out Vector2 spawnPoint)) continue;
+            if (!TryGetFreeFloorCell(player.Faction, out Vector2 spawnPoint)) continue;
 
             player.SetFactionSpawnServer(new Vector3(spawnPoint.x, spawnPoint.y, 0f));
             _pendingPlayers.RemoveAt(i);

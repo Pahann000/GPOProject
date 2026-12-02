@@ -18,6 +18,10 @@ public class UIManager : MonoBehaviour
     [SerializeField] private SelectionPanelUI selectionPanel;
     [SerializeField] private AdvancedTooltip tooltip;
 
+    [Header("Уведомления")]
+    [Tooltip("Префаб плитки уведомления. Пусто — плитка собирается кодом.")]
+    [SerializeField] private NotificationToast notificationToastPrefab;
+
     [Header("Горячие клавиши")]
     [SerializeField] private KeyCode buildingMenuKey = KeyCode.B;
     [SerializeField] private KeyCode researchMenuKey = KeyCode.R;
@@ -77,9 +81,36 @@ public class UIManager : MonoBehaviour
 
     // ---------------------------------------------------------------- прочее
 
-    public void ShowNotification(string message, float duration = 3f)
+    /// <summary>
+    /// Показывает уведомление в HUD (случайные события, предупреждения).
+    /// Раньше сообщение уходило только в лог — игрок ничего не видел.
+    /// </summary>
+    public void ShowNotification(string message, float duration = 7f)
     {
-        Debug.Log($"[UI Notification] {message}");
+        ShowNotification("Событие", message, duration);
+    }
+
+    /// <summary>Уведомление с заголовком.</summary>
+    public void ShowNotification(string title, string message, float duration = 7f)
+    {
+        if (!string.IsNullOrEmpty(message))
+        {
+            Transform container = NotificationToast.ResolveContainer();
+            if (container != null)
+            {
+                NotificationToast toast = notificationToastPrefab != null
+                    ? NotificationToast.Create(container, notificationToastPrefab)
+                    : NotificationToast.Create(container);
+
+                if (toast != null)
+                {
+                    toast.Show(title, message, duration);
+                    return;
+                }
+            }
+        }
+
+        Debug.Log($"[UI Notification] {title}: {message}");
     }
 
     public void ShowTooltip(string title, string description, string requirements)

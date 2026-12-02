@@ -1,32 +1,21 @@
-﻿using UnityEngine;
+using UnityEngine;
 using System.Collections;
 
 /// <summary>
-/// Здание с производством и визуальными эффектами.
-/// Сам цикл производства живёт в <see cref="Building"/>.
+/// Производственное здание: цикл выпуска ресурсов с визуальными эффектами.
+/// Сам цикл (таймер, списание входа, начисление выхода) живёт в <see cref="Building"/>
+/// и берёт данные из <see cref="BuildingData.Production"/>.
 /// </summary>
+/// <remarks>
+/// Раньше здесь были собственные поля inputResources/outputResources и наследники
+/// (Mine, Greenhouse, PowerPlant) подставляли в них значения в Start(). Теперь
+/// рецепт один и лежит в ассете — здание настраивается в инспекторе, а не в коде.
+/// </remarks>
 public class ProductionBuilding : Building
 {
-    [Header("Production Settings")]
-    [SerializeField] protected ResourcePair[] inputResources;
-    [SerializeField] protected ResourcePair[] outputResources;
-
-    [Header("Visuals")]
+    [Header("Визуальные эффекты")]
     [SerializeField] protected ParticleSystem productionParticles;
     [SerializeField] protected Animator productionAnimator;
-
-    /// <summary>Данные префаба имеют приоритет над данными BuildingData.</summary>
-    protected override ResourcePair[] ProductionInputs =>
-        inputResources != null && inputResources.Length > 0 ? inputResources : base.ProductionInputs;
-
-    /// <inheritdoc cref="ProductionInputs"/>
-    protected override ResourcePair[] ProductionOutputs =>
-        outputResources != null && outputResources.Length > 0 ? outputResources : base.ProductionOutputs;
-
-    /// <summary>True, если ресурсы производства заданы в префабе, а не унаследованы от BuildingData.</summary>
-    protected bool HasConfiguredResources =>
-        (inputResources != null && inputResources.Length > 0) ||
-        (outputResources != null && outputResources.Length > 0);
 
     /// <summary>Фактические входные ресурсы производства (для UI).</summary>
     public ResourcePair[] InputResources => ProductionInputs;
@@ -34,27 +23,27 @@ public class ProductionBuilding : Building
     /// <summary>Фактические выходные ресурсы производства (для UI).</summary>
     public ResourcePair[] OutputResources => ProductionOutputs;
 
-    /// <summary>
-    /// Задает ресурсы производства, копируя значения. Копия обязательна: запись
-    /// по ссылке меняла бы сам ассет BuildingData и все здания этого типа.
-    /// </summary>
-    protected void SetProductionResources(ResourcePair[] inputs, ResourcePair[] outputs)
-    {
-        inputResources = Clone(inputs);
-        outputResources = Clone(outputs);
-    }
+    /// <summary>Рецепт производства из данных здания.</summary>
+    public ProductionRecipe Recipe => Data != null ? Data.Production : null;
 
-    private static ResourcePair[] Clone(ResourcePair[] source)
-    {
-        if (source == null) return null;
+    /// <summary>Подпись работы: рецепт здания.</summary>
+    public override string WorkLabel => Recipe != null && Recipe.HasOutput ? Recipe.Describe() : "Нет производства";
 
-        var copy = new ResourcePair[source.Length];
-        for (int i = 0; i < source.Length; i++)
+    /// <summary>Работает: есть рецепт, состояние позволяет и хватает входа.</summary>
+    public override bool IsWorking => base.IsWorking && HasInputResourcesForUi();
+
+    /// <summary>Почему стоит.</summary>
+    public override string IdleReason
+    {
+        get
         {
-            copy[i] = new ResourcePair(source[i].Type, source[i].Amount);
-        }
+            if (IsOnFire) return "Пожар";
+            if (!CanOperate) return "Повреждено, нужен ремонт";
+            if (Recipe == null || !Recipe.HasOutput) return "Производство не настроено";
+            if (!HasInputResourcesForUi()) return "Не хватает ресурсов для входа";
 
-        return copy;
+            return string.Empty;
+        }
     }
 
     protected override bool ProduceResources()
@@ -67,11 +56,9 @@ public class ProductionBuilding : Building
 
     private void PlayProductionEffects()
     {
-        if (productionParticles != null)
-            productionParticles.Play();
+        if (productionParticles != null) productionParticles.Play();
 
-        if (productionAnimator != null)
-            StartCoroutine(ProductionAnimation());
+        if (productionAnimator != null) StartCoroutine(ProductionAnimation());
     }
 
     protected virtual IEnumerator ProductionAnimation()
@@ -81,14 +68,26 @@ public class ProductionBuilding : Building
         productionAnimator.SetBool("Producing", false);
     }
 
-    public override void Initialize(BuildingData data)
+    /// <summary>Хватает ли входа. Клиент проверяет по своим ресурсам (для UI-статуса).</summary>
+    private bool HasInputResourcesForUi()
     {
-        base.Initialize(data);
+        ResourcePair[] inputs = ProductionInputs;
+        if (inputs == null || inputs.Length == 0) return true;
 
-        if (data == null) return;
+        // На сервере правда в ResourceSystem; на клиенте — в локальной копии Player.Resources.
+        Player owner = Owner != null ? Owner : LocalOwner();
+        if (owner == null) return true;
 
-        // Копируем массивы: иначе апгрейд производства мутировал бы ассет.
-        inputResources = Clone(data.InputResources);
-        outputResources = Clone(data.OutputResources);
+        if (isServer && Economy != null) return Economy.HasResources(owner, inputs);
+
+        return owner.Resources.HasResources(inputs);
+    }
+
+    private static Player LocalOwner()
+    {
+        GameKernel kernel = GameKernel.Instance;
+        if (kernel == null || !kernel.TryGetSystem(out UISystem ui)) return null;
+
+        return ui.LocalPlayer;
     }
 }

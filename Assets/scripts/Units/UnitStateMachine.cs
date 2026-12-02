@@ -43,10 +43,17 @@ public class IdleState : UnitStateBase
 
     public override void Update()
     {
-        // Если появилась новая цель, переключаемся
+        // Если появилась новая цель, переключаемся.
+        // В AttackingState юнит часто сразу решает, что цель далеко, и строит путь.
         if (_unit.Target != null)
         {
             _unit.StateMachine.ChangeState(new AttackingState(_unit));
+        }
+        else
+        {
+            // Без этого юнит мог остаться с рабочим статусом «Attacking»
+            // и UnitSystem не считал его свободным для новой задачи.
+            _unit.CurrentUnitWork = UnitWork.Idle;
         }
     }
 
@@ -67,13 +74,16 @@ public class MovingState : UnitStateBase
     /// считалось успешным. Меряем именно приближение к точке, а не пройденный путь:
     /// прыжки на месте и скольжение вдоль стены иначе выглядели бы как прогресс.
     /// </summary>
-    private const float ProgressDistance = 0.5f;
+    private const float ProgressDistance = 0.1f;
 
-    /// <summary>Через сколько секунд без продвижения проверяем обстановку поиском пути.</summary>
-    private const float BlockedSeconds = 0.4f;
+    /// <summary>
+    /// Через сколько секунд без продвижения проверяем обстановку поиском пути.
+    /// упор распознаётся заметно раньше.
+    /// </summary>
+    private const float BlockedSeconds = 0.2f;
 
     /// <summary>Сколько секунд без продвижения означают, что цель недостижима.</summary>
-    private const float StuckSeconds = 10f;
+    private const float StuckSeconds = 3f;
 
     /// <summary>Сколько раз разрешено пересчитать маршрут в рамках одного приказа.</summary>
     private const int MaxReplans = 3;
@@ -227,7 +237,8 @@ public class MovingState : UnitStateBase
 
     /// <summary>
     /// Проверяет препятствие поиском пути: если появился обход — идём по нему,
-    /// иначе приказ отменяется.
+    /// иначе приказ отменяется. Если юнит уже стоит в клетке цели (например,
+    /// упёрся в стену здания рядом с ней), путь не строится — сразу приступаем к работе.
     /// </summary>
     private void ReplanAroundObstacle()
     {
@@ -242,9 +253,18 @@ public class MovingState : UnitStateBase
         List<GridPathfinder.PathStep> fresh = Pathfinding.FindPath(
             new Vector2Int(_unit.X, _unit.Y), _targetPos, reach, _unit.MoveRules);
 
-        if (fresh == null || fresh.Count == 0)
+        if (fresh == null)
         {
             CancelOrder($"Обхода к ({_targetPos.x},{_targetPos.y}) нет.");
+            return;
+        }
+
+        if (fresh.Count == 0)
+        {
+            // Юнит уже в пределах радиуса цели: дальше идти некуда, пробуем работать.
+            Debug.Log($"[Unit] Юнит у цели ({_targetPos.x},{_targetPos.y}) — перехожу к работе.");
+            _unit.CurrentUnitWork = UnitWork.Attacking;
+            _unit.StateMachine.ChangeState(new AttackingState(_unit));
             return;
         }
 
@@ -269,13 +289,20 @@ public class MovingState : UnitStateBase
 /// </summary>
 public class AttackingState : UnitStateBase
 {
+    /// <summary>Таймер между ударами (сбрасывается после каждой атаки).</summary>
     private float _attackTimer = 0f;
+
+    /// <summary>Когда последний раз пересчитывали путь (не чаще раза в секунду).</summary>
+    private float _lastRepathTime = -10f;
 
     public AttackingState(Unit unit) : base(unit) { }
 
     public override void Enter()
     {
         _unit.CurrentUnitWork = UnitWork.Attacking;
+
+        // Первый удар — сразу при входе в состояние, без секунды ожидания.
+        _attackTimer = 0f;
     }
 
     public override void Update()
@@ -296,6 +323,15 @@ public class AttackingState : UnitStateBase
 
         if (_unit.unitType == null) return;
 
+        // Цель рядом — бьём сразу, без ожидания кулдауна: иначе первый удар
+        // откладывался до следующего кадра, и на блок успевал «назначиться»
+        // ещё один юнит.
+        if (_attackTimer <= 0f) Attack();
+
+        // Если удар разрушил цель, юнит сразу свободен: его задача снимается
+        // в том же кадре и другие юниты на этот блок больше не бегут.
+        if (_unit.Target == null) return;
+
         _attackTimer += Time.deltaTime;
         if (_attackTimer >= _unit.unitType.AttackCooldown)
         {
@@ -308,8 +344,23 @@ public class AttackingState : UnitStateBase
     {
         UnitType type = _unit.unitType;
 
+        // Цели уже нет (её мог разрушить другой юнит в этом же кадре) —
+        // выходим, чтобы не обращаться к пустой цели.
+        if (_unit.Target == null || _unit.Target.CurrentHealth <= 0)
+        {
+            _unit.Target = null;
+            _unit.StateMachine.ChangeState(new IdleState(_unit));
+            return;
+        }
+
         if (Vector2.Distance(_unit.transform.position, new Vector2(_unit.Target.X, _unit.Target.Y)) > type.AttackRange)
         {
+            // Раньше A* запускался на каждом такте (раз в секунду) ДО прихода к цели:
+            // при нескольких юнитах это давало заметные фризы. Пересчитываем не чаще
+            // раза в секунду и только если юнит уже стоит (не идёт).
+            if (Time.time - _lastRepathTime < 1f) return;
+            _lastRepathTime = Time.time;
+
             // Пересчитываем путь до клетки В ПРЕДЕЛАХ радиуса добычи, а не до самого
             // блока: путь «на блок» приводил к тому, что юнит упирался в него и стоял.
             List<GridPathfinder.PathStep> path = Pathfinding.FindPath(new Vector2Int(_unit.X, _unit.Y),

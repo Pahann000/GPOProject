@@ -25,5 +25,11 @@ MonoBehaviour:
   MaxHealth: 150
   Width: 1
   Height: 1
-  InputResources: []
-  OutputResources: []
+  Production:
+    Inputs:
+    - Type: 2
+      Amount: 3
+    Outputs:
+    - Type: 0
+      Amount: 3
+    CycleSeconds: 5

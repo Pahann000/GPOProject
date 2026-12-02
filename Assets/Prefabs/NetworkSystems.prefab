@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: -7256634266488198385}
   - component: {fileID: 7558210923420606173}
   - component: {fileID: 3616213005884007984}
+  - component: {fileID: 5182417779213724631}
   m_Layer: 0
   m_Name: NetworkSystems
   m_TagString: NetworkSystems
@@ -73,6 +74,7 @@ MonoBehaviour:
   unitAtlas: {fileID: 11400000, guid: 1c182a2b8e932794a8c51263e7fa24e0, type: 2}
   unitSpawnOffsetX: 2
   unitSpawnSearchRadius: 6
+  spawnChunkTimeout: 3
 --- !u!114 &9013324120776404428
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -133,6 +135,21 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 01a773292a9171d4799174e9e961cbed, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  syncDirection: 0
+  syncMode: 0
+  syncInterval: 0
+--- !u!114 &5182417779213724631
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3889290135136103836}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 686802a93c8f45d1879d54900fd650d1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   syncDirection: 0

@@ -34,6 +34,35 @@ public class FactionVisuals : MonoBehaviour
     private float _time;
     private bool _running;
 
+    /// <summary>
+    /// Цвет поверх цвета фракции: пульсация домножается на него.
+    /// Так здание может выглядеть «повреждённым» или горящим, не споря с FactionVisuals.
+    /// </summary>
+    private Color _tint = Color.white;
+
+    /// <summary>Задать цвет-наложение (белый — без изменений).</summary>
+    public void SetTint(Color tint)
+    {
+        _tint = tint;
+
+        SpriteRenderer target = Renderer;
+        if (target == null) return;
+
+        // Раньше при отсутствии анимации цвет сразу становился _primary * _tint:
+        // у здания без фракции _primary = white, а если пульсация не работает,
+        // объект мог остаться тёмным. Теперь масштаб цвета считается одинаково.
+        target.color = ComputeColor();
+    }
+
+    /// <summary>Итоговый цвет спрайта: цвет фракции (с пульсацией) × наложение.</summary>
+    private Color ComputeColor()
+    {
+        if (!_running) return _primary * _tint;
+
+        float phase = Mathf.Sin(_time * _pulseSpeed * Mathf.PI * 2f) * 0.5f + 0.5f;
+        return Color.Lerp(_primary, _secondary, phase * _pulseAmount) * _tint;
+    }
+
     /// <summary>Рендерер, которым управляет компонент.</summary>
     public SpriteRenderer Renderer
     {
@@ -107,7 +136,7 @@ public class FactionVisuals : MonoBehaviour
         if (target != null)
         {
             if (_frames != null && _frames.Length > 0) target.sprite = _frames[0];
-            target.color = _primary;
+            target.color = _primary * _tint;
         }
 
         _running = true;
@@ -155,13 +184,14 @@ public class FactionVisuals : MonoBehaviour
 
     private void AnimateColor()
     {
-        if (_pulseAmount <= 0f) return;
-
         SpriteRenderer target = Renderer;
         if (target == null) return;
 
-        float phase = Mathf.Sin(_time * _pulseSpeed * Mathf.PI * 2f) * 0.5f + 0.5f;
-        target.color = Color.Lerp(_primary, _secondary, phase * _pulseAmount);
+        // Пульсация у фракции может быть выключена (PulseAmount = 0), но наложение
+        // (горящее/повреждённое здание) должно перекрашивать спрайт всегда.
+        if (_pulseAmount <= 0f && _tint == Color.white) return;
+
+        target.color = ComputeColor();
     }
 
     private void AnimatePosition()

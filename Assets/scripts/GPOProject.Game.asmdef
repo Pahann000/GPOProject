@@ -3,6 +3,7 @@
     "rootNamespace": "GPOProject",
     "references": [
         "Mirror",
+        "Mirror.Components",
         "Unity.TextMeshPro"
     ],
     "includePlatforms": [],

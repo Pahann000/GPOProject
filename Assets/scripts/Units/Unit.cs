@@ -1,6 +1,6 @@
+using Mirror;
 using System.Collections.Generic;
 using UnityEngine;
-using Mirror;
 
 /// <summary>
 /// Класс юнита, управляемого игроком.
@@ -41,8 +41,16 @@ public class Unit : NetworkBehaviour, IDamagable, IChunkObserver
     private float _speed = 2f;
     private bool _isGrounded = true;
 
-    [Tooltip("Высота прыжка в блоках: должна перекрывать ступеньку рельефа.")]
-    [SerializeField] private float jumpHeight = 1.25f;
+    /// <summary>
+    /// На сколько блоков поднимается юнит. Максимум прыжка должен быть на 2 блока:
+    /// ступенька в 1–2 блока — не препятствие (пол базы, уступы рельефа).
+    /// Держим значение с запасом 2.2, чтобы коллайдер высотой 1 уверенно
+    /// оказывался на высоте двух блоков, а не «целился» ровно в кромку.
+    /// </summary>
+    public const float MaxJumpBlocks = 2f;
+
+    [Tooltip("Высота прыжка в блоках. По умолчанию 2.2 — юнит забирается на 2 блока.")]
+    [SerializeField] private float jumpHeight = 2.2f;
 
     [Tooltip("Горизонтальная скорость в прыжке: от неё зависит ширина перепрыгиваемой ямы.")]
     [SerializeField] private float jumpHorizontalSpeed = 3.5f;
@@ -173,6 +181,11 @@ public class Unit : NetworkBehaviour, IDamagable, IChunkObserver
     {
         if (rb == null) rb = GetComponent<Rigidbody2D>();
 
+        // Динамическое тело — единственный источник позиции юнита: её синхронизирует
+        // NetworkRigidbodyReliable2D. Второй NetworkTransform (он раньше висел в
+        // префабе) дублировал позицию, и клиенты видели рывки и телепорты.
+        DisableDuplicateNetworkTransforms();
+
         // Фильтр опоры: в проекте включён Queries Start In Colliders, поэтому луч
         // начинается в центре юнита, а попадание в собственный коллайдер отбрасывается.
         _groundFilter = new ContactFilter2D();
@@ -199,6 +212,29 @@ public class Unit : NetworkBehaviour, IDamagable, IChunkObserver
         TryRegisterObserver();
 
         if (isClient) ApplyFactionVisuals();
+    }
+
+    /// <summary>
+    /// Гасит лишние компоненты, пишущие позицию: у юнита с Rigidbody2D позицию
+    /// должен вести только NetworkRigidbody2D. Компоненты не удаляются (удалять
+    /// компоненты сетевого объекта из сети рискованно), а отключаются — это
+    /// страховка на случай, если дубль снова добавят в префаб.
+    /// </summary>
+    private void DisableDuplicateNetworkTransforms()
+    {
+        foreach (Mirror.NetworkTransformBase transformSync in GetComponents<Mirror.NetworkTransformBase>())
+        {
+            // NetworkRigidbody2D наследует NetworkTransformReliable и является
+            // «правильным» компонентом для динамического тела — его не трогаем.
+            // Тип проверяем по имени: классы Mirror.Components (NetworkTransform*,
+            // NetworkRigidbody*) живут в отдельной сборке, которая игре не подключена.
+            string typeName = transformSync.GetType().Name;
+            if (!typeName.StartsWith("NetworkTransform")) continue;
+
+            Debug.LogWarning($"[Unit] {name}: у юнита два компонента синхронизации позиции — {typeName} отключён, " +
+                             "позицию ведёт NetworkRigidbodyReliable2D.");
+            transformSync.enabled = false;
+        }
     }
 
     /// <summary>
@@ -376,6 +412,52 @@ public class Unit : NetworkBehaviour, IDamagable, IChunkObserver
             _isGrounded = true;
             break;
         }
+
+        // Страховка от падения сквозь мир: юнит мог появиться раньше коллайдеров
+        // чанка или провалиться в выкопанную шахту. Возвращаем его на поверхностью.
+        if (transform.position.y < FallRescueY)
+        {
+            RescueFromFall();
+        }
+    }
+
+    /// <summary>Ниже этой высоты юнит считается упавшим за пределы мира.</summary>
+    private const float FallRescueY = -2f;
+
+    /// <summary>
+    /// Возвращает юнита на ближайшую поверхность. Вызывается только сервером;
+    /// позицию клиентам обновляет NetworkTransform.
+    /// </summary>
+    private void RescueFromFall()
+    {
+        var kernel = GameKernel.Instance;
+        if (kernel == null || !kernel.TryGetSystem(out WorldSystem world) || world.WorldMap == null) return;
+
+        Map map = world.WorldMap;
+        int x = Mathf.Clamp(X, 0, map.Width - 1);
+
+        float surfaceY;
+        if (!map.TryGetSurfaceWorldY(x, out surfaceY))
+        {
+            // Колонка без твёрдых блоков: сразу на «потолок+1» координат колонки.
+            surfaceY = UnitHalfHeight;
+        }
+
+        Debug.LogWarning($"[Unit] Юнит {name} упал ниже мира (y={transform.position.y:F2}): возвращаю на поверхность x={x}, y={surfaceY}.");
+
+        Vector3 rescuePosition = new Vector3(x + 0.5f, surfaceY + UnitHalfHeight + 0.02f, transform.position.z);
+        transform.position = rescuePosition;
+
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+        }
+
+        // У зданий и базы покачивание анимирует FactionVisuals: после телепорта
+        // надо пересчитать базовую позицию, иначе объект «отскочит» на старую.
+        FactionVisuals visuals = GetComponent<FactionVisuals>();
+        if (visuals != null) visuals.RebaseLocalPosition();
     }
 
     public void Jump(Vector2 direction)
@@ -422,7 +504,11 @@ public class Unit : NetworkBehaviour, IDamagable, IChunkObserver
 
             float airTime = 2f * Mathf.Sqrt(2f * jumpHeight / gravity);   // вверх и вниз
             int maxGap = Mathf.Max(0, Mathf.FloorToInt(jumpHorizontalSpeed * airTime) - 1);
-            int maxStepUp = Mathf.Max(0, Mathf.FloorToInt(jumpHeight));
+
+            // Прыжок — на 2 блока: поиск пути должен предлагать переходы вверх,
+            // которые юнит реально выполняет (раньше maxStepUp считался из 1.25 и
+            // ограничивал подъём одним блоком).
+            int maxStepUp = Mathf.FloorToInt(MaxJumpBlocks);
 
             return new GridPathfinder.MoveRules(maxStepUp, 2, maxGap, 10, 8, 3, 35, 10);
         }

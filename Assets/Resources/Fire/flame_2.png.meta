@@ -1,0 +1,62 @@
+fileFormatVersion: 2
+guid: d53e268e41e74821bd08e24d3060ee51
+Mipmaps:
+  mipMapMode: 0
+  enableMipMap: 0
+  sRGBTexture: 1
+  linearTexture: 0
+  fadeOut: 0
+  borderMipMap: 0
+  mipMapsPreserveCoverage: 0
+  alphaTestReferenceValue: 0.5
+  mipMapFadeDistanceStart: 1
+  mipMapFadeDistanceEnd: 3
+Bumpmap:
+  convertToNormalMap: 0
+  externalNormalMap: 0
+  heightScale: 0.25
+  normalMapFilter: 0
+  flipGreenChannel: 0
+IsReadable: 0
+StreamingMipmaps: 0
+  StreamingMipmapsPriority: 0
+  VTTOnly: 0
+  IgnoreMipmapLimit: 0
+  GrayScaleToAlpha: 0
+  GenerateCubemap: 6
+  CubemapConvolution: 0
+  SeamlessCubemap: 0
+TextureFormat: 1
+MaxTextureSize: 64
+TextureSettings:
+  SerializedVersion: 2
+  FilterMode: 0
+  Aniso: 1
+  MipBias: 0
+  WrapU: 1
+  WrapV: 1
+  WrapW: 1
+  nPOTScale: 0
+Lightmap: 0
+CompressionQuality: 50
+SpriteMode: 1
+SpriteExtrude: 1
+  SpriteMeshType: 0
+SpriteAlignment: 0
+SpritePivot: {x: 0.5, y: 0.15}
+SpritePixelsToUnits: 32
+SpriteBorder: {x: 0, y: 0, z: 0, w: 0}
+SpriteGenerateFallbackPhysicsShape: 1
+AlphaUsage: 1
+AlphaIsTransparency: 1
+SpriteTessellationDetail: -1
+TextureType: 8
+TextureShape: 1
+SingleChannelComponent: 0
+FlipbookRows: 1
+FlipbookColumns: 1
+MaxTextureSizeSet: 0
+CompressionQualitySet: 0
+TextureFormatSet: 0
+IgnorePngGamma: 0
+ApplyGammaDecoding: 0

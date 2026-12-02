@@ -184,7 +184,6 @@ MonoBehaviour:
   _data: {fileID: 11400000, guid: 1313a4e48c316a446acdf3204c87fda0, type: 2}
   selectionEffect: {fileID: 0}
   constructionEffect: {fileID: 0}
-  productionCycleSeconds: 5
   Owner: {fileID: 0}
   defenseRange: 6
   damage: 5

@@ -28,6 +28,7 @@ public class BuilderSystem : NetworkBehaviour, IGameSystem
     [SerializeField] private LayerMask obstacleLayers;
 
     private ContactFilter2D _obstacleFilter;
+    private ContactFilter2D _unitFilter;
     private readonly List<Collider2D> _overlapResults = new List<Collider2D>();
 
     /// <summary>
@@ -82,6 +83,10 @@ public class BuilderSystem : NetworkBehaviour, IGameSystem
         _obstacleFilter = new ContactFilter2D();
         _obstacleFilter.SetLayerMask(mask);
         _obstacleFilter.useTriggers = false;
+
+        // Юниты ищутся по всем слоям: на сервере проверка обязательна.
+        _unitFilter = new ContactFilter2D();
+        _unitFilter.useTriggers = false;
 
         _mainCamera = Camera.main;
 
@@ -330,6 +335,12 @@ public class BuilderSystem : NetworkBehaviour, IGameSystem
             return;
         }
 
+        if (IsOverlappingAnyUnit(position, data))
+        {
+            Debug.Log($"[{SystemName}] Постройка {data.DisplayName} отклонена: в точке стоит юнит.");
+            return;
+        }
+
         ResourceSystem resources = Economy;
         if (resources == null)
         {
@@ -377,6 +388,26 @@ public class BuilderSystem : NetworkBehaviour, IGameSystem
         NetworkServer.Spawn(buildingObj);
 
         _kernel.EventBus.Raise(new BuildingPlacedEvent(data, player));
+    }
+
+    /// <summary>
+    /// Стоит ли юнит в точке постройки. Иначе здание появляется прямо на юните,
+    /// и тот «застревает» внутри коллайдера.
+    /// </summary>
+    private bool IsOverlappingAnyUnit(Vector2 position, BuildingData data)
+    {
+        Vector2 size = new Vector2(Mathf.Max(1, data.Width) - 0.1f, Mathf.Max(1, data.Height) - 0.1f);
+        int count = Physics2D.OverlapBox(position, size, 0f, _unitFilter, _overlapResults);
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider2D overlap = _overlapResults[i];
+            if (overlap == null) continue;
+
+            if (overlap.GetComponentInParent<Unit>() != null) return true;
+        }
+
+        return false;
     }
 
     public bool IsPlacingBuilding() => _isPlacing;

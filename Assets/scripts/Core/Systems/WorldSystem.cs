@@ -1,4 +1,5 @@
 using Mirror;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -188,6 +189,10 @@ public class WorldSystem : NetworkBehaviour, IGameSystem, IDataProvider<SaveData
         GameObject chunkManagerGameObject = new GameObject("ChunkManager");
         ChunkManager chunkManager = chunkManagerGameObject.AddComponent<ChunkManager>();
         chunkManager.Initialize(WorldMap);
+
+        // Чанки знают свой менеджер: после перестройки коллайдеров они отмечают
+        // чанк готовым, а смена готовности нужна спавну объектов.
+        WorldMap.ChunkManager = chunkManager;
         return chunkManager;
     }
 
@@ -203,6 +208,53 @@ public class WorldSystem : NetworkBehaviour, IGameSystem, IDataProvider<SaveData
         else
         {
             Debug.LogError($"[{SystemName}] GameKernel не найден!");
+        }
+    }
+
+    /// <summary>
+    /// Клетки, занятые зданиями. Поиск пути спрашивает этот набор, чтобы не вести
+    /// юнита сквозь здание: здание — это GameObject с коллайдером, а не блок карты,
+    /// и раньше маршрут строился прямо «сквозь» него.
+    /// </summary>
+    private readonly HashSet<Vector2Int> _occupiedCells = new HashSet<Vector2Int>();
+
+    /// <summary>Сервер помнит, кем занята клетка, чтобы удаление здания не освобождало чужую.</summary>
+    private readonly Dictionary<Vector2Int, Building> _cellOwners = new Dictionary<Vector2Int, Building>();
+
+    /// <summary>Занята ли клетка зданием (для поиска пути).</summary>
+    public bool IsCellOccupied(int x, int y) => _occupiedCells.Contains(new Vector2Int(x, y));
+
+    /// <summary>
+    /// Помечает или освобождает клетки, которые занимает здание.
+    /// Вызывается с обеих сторон (сервер и клиент) из <see cref="Building"/>:
+    /// правило детерминировано, поэтому набор получается одинаковым без сети.
+    /// </summary>
+    public void SetCellsOccupied(Building building, int x, int y, int width, int height, bool occupied)
+    {
+        if (building == null) return;
+
+        for (int dx = 0; dx < Mathf.Max(1, width); dx++)
+        {
+            for (int dy = 0; dy < Mathf.Max(1, height); dy++)
+            {
+                Vector2Int key = new Vector2Int(x + dx, y + dy);
+
+                if (occupied)
+                {
+                    _occupiedCells.Add(key);
+                    _cellOwners[key] = building;
+                }
+                else
+                {
+                    // Снимаем отметку только за этим зданием: если клетку уже
+                    // занял другой объект, чужую занятость не трогаем.
+                    if (_cellOwners.TryGetValue(key, out Building owner) && owner == building)
+                    {
+                        _cellOwners.Remove(key);
+                        _occupiedCells.Remove(key);
+                    }
+                }
+            }
         }
     }
 
@@ -355,6 +407,12 @@ public class WorldSystem : NetworkBehaviour, IGameSystem, IDataProvider<SaveData
     [Tooltip("На сколько колонок в сторону можно отойти, если в нужной нет земли.")]
     [SerializeField] private int unitSpawnSearchRadius = 6;
 
+    [Tooltip("Сколько секунд ждём готовности чанка под точкой появления юнита.")]
+    [SerializeField] private float spawnChunkTimeout = 3f;
+
+    [Tooltip("Сколько юнитов получает фракция при подключении игрока (не больше предела населения).")]
+    [SerializeField] private int startingUnitsPerPlayer = 3;
+
     [Command(requiresAuthority = false)]
     public void CmdSpawnUnit(Player player)
     {
@@ -388,6 +446,87 @@ public class WorldSystem : NetworkBehaviour, IGameSystem, IDataProvider<SaveData
             return;
         }
 
+        // Спавн откладывается до готовности чанка: опора юнита — коллайдеры MapChunk,
+        // а они появляются только после перестройки чанка, то есть на кадр-два позже.
+        // Раньше юнит спавнился раньше коллайдеров и падал сквозь мир.
+        StartCoroutine(SpawnUnitWhenGroundedCoroutine(player, spawnPosition));
+    }
+
+    /// <summary>
+    /// Ждёт готовности чанка под точкой появления (или таймаута) и спавнит юнита.
+    /// Если нужного коллайдера всё равно нет — поднимает точку на найденную поверхность.
+    /// </summary>
+    private IEnumerator SpawnUnitWhenGroundedCoroutine(Player player, Vector3 spawnPosition)
+    {
+        Vector2Int chunk = WorldMap != null
+            ? WorldMap.GetChunkPosition(Mathf.FloorToInt(spawnPosition.x), Mathf.FloorToInt(spawnPosition.y))
+            : Vector2Int.zero;
+
+        if (WorldChunks != null)
+        {
+            for (float elapsed = 0f; elapsed < spawnChunkTimeout; elapsed += Time.deltaTime)
+            {
+                if (WorldChunks.IsChunkReady(chunk)) break;
+                yield return null;
+            }
+        }
+
+        // Коллайдеры могли быть созданы в этом же кадре — синхронизируем физику,
+        // чтобы OverlapPoint увидел их сразу.
+        Physics2D.SyncTransforms();
+
+        yield return null;
+
+        if (player == null)
+        {
+            Debug.LogWarning($"[{SystemName}] CmdSpawnUnit: игрок отключился до спавна юнита.");
+            yield break;
+        }
+
+        Vector3 finalPosition = EnsureSpawnOnGround(spawnPosition);
+        SpawnUnit(player, finalPosition);
+    }
+
+    /// <summary>Страховка от «спавна в пустоте»: если в точке нет коллайдера, поднять на поверхность.</summary>
+    private Vector3 EnsureSpawnOnGround(Vector3 position)
+    {
+        if (WorldMap == null) return position;
+
+        Vector2 point = new Vector2(position.x, position.y);
+        if (Physics2D.OverlapPoint(point) != null) return position;
+
+        int x = Mathf.Clamp(Mathf.FloorToInt(position.x), 0, WorldMap.Width - 1);
+        if (!WorldMap.TryGetSurfaceWorldY(x, out float surfaceY))
+        {
+            Debug.LogWarning($"[{SystemName}] В колонке {x} нет твёрдых блоков: ищу соседнюю.");
+            bool found = false;
+            for (int offset = 1; offset <= unitSpawnSearchRadius && !found; offset++)
+            {
+                if (TryColumnSurface(x - offset, out surfaceY, out int leftX)) { x = leftX; found = true; }
+                else if (TryColumnSurface(x + offset, out surfaceY, out int rightX)) { x = rightX; found = true; }
+            }
+
+            if (!found) return position;
+
+            // Найденная «поверхность» может оказаться кровлей пещеры без опоры под
+            // точкой — тогда ставим юнита на неё, а не на исходную пустоту.
+        }
+
+        Debug.LogWarning($"[{SystemName}] Под точкой появления ({position.x:F1},{position.y:F1}) нет опоры — поднимаю на поверхность.");
+        return new Vector3(x + 0.5f, surfaceY + 0.5f, position.z);
+    }
+
+    private bool TryColumnSurface(int x, out float surfaceY, out int column)
+    {
+        column = x;
+        surfaceY = 0f;
+
+        if (x < 0 || x >= WorldMap.Width) return false;
+        return WorldMap.TryGetSurfaceWorldY(x, out surfaceY);
+    }
+
+    private void SpawnUnit(Player player, Vector3 spawnPosition)
+    {
         GameObject unitObj = Instantiate(unitPrefab, spawnPosition, transform.rotation);
         Unit unit = unitObj.GetComponent<Unit>();
 
@@ -406,6 +545,50 @@ public class WorldSystem : NetworkBehaviour, IGameSystem, IDataProvider<SaveData
         unit.SetUnitTypeServer(unitAtlas.Miner);
 
         NetworkServer.Spawn(unitObj);
+    }
+
+    /// <summary>
+    /// Спавнит стартовую группу юнитов игрока (по одному на «жителя» из предела
+    /// населения). Раньше выдавался ровно один юнит, причём марсиане его не
+    /// получали: точка появления попадала в стену пещеры.
+    /// </summary>
+    /// <returns>Сколько юнитов запланировано к появлению.</returns>
+    public int SpawnStartingUnits(Player player)
+    {
+        if (player == null || unitPrefab == null || unitAtlas == null || WorldMap == null) return 0;
+
+        int limit = startingUnitsPerPlayer;
+
+        var kernel = GameKernel.Instance;
+        if (kernel != null && kernel.TryGetSystem(out ResourceSystem resources))
+        {
+            limit = UnitSpawnRules.ClampToPopulationLimit(startingUnitsPerPlayer, resources.GetPopulationLimit(player));
+        }
+
+        if (limit <= 0) return 0;
+
+        StartCoroutine(SpawnStartingUnitsCoroutine(player, limit));
+        return limit;
+    }
+
+    private IEnumerator SpawnStartingUnitsCoroutine(Player player, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (player == null) yield break;
+
+            if (!TryFindFactionSpawn(player, out Vector3 spawnPosition))
+            {
+                Debug.LogWarning($"[{SystemName}] Стартовые юниты: найдено место только для {i} из {count}.");
+                yield break;
+            }
+
+            StartCoroutine(SpawnUnitWhenGroundedCoroutine(player, spawnPosition));
+
+            // Каждый следующий юнит ищет уже другую свободную клетку: предыдущий
+            // должен успеть появиться и занять свою.
+            yield return new WaitForSeconds(0.15f);
+        }
     }
 
     /// <summary>
